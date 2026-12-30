@@ -517,7 +517,16 @@ impl Painter<'_> {
             num(f64::from(blue) / 255.0),
         );
         let _ = writeln!(out, "{} w", num(look.width));
-        let dashes: Vec<String> = look.dashes.iter().map(|d| num(*d)).collect();
+        // #633: a pattern far shorter than the pen width looks solid.
+        // Even a hairline must never emit a nonempty all-zero PDF array
+        // after rounding lengths to thousandths of a point.
+        let mut dashes = Vec::new();
+        if look.dashes.iter().sum::<f64>() >= look.width / 4.0 {
+            dashes.extend(look.dashes.iter().map(|d| num(*d)));
+            if dashes.iter().all(|length| length == "0") {
+                dashes.clear();
+            }
+        }
         let _ = writeln!(out, "[{}] 0 d", dashes.join(" "));
         self.current = Some(look);
     }

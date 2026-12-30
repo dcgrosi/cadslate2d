@@ -1585,3 +1585,44 @@ fn the_sample_pictures_for_a_reader() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plot-pictures.pdf");
     std::fs::write(&path, pdf).unwrap();
 }
+
+#[test]
+fn tiny_dash_patterns_plot_solid_instead_of_all_zeros() {
+    for lineweight in [Lineweight::Default, Lineweight::Hundredths(0)] {
+        for span in [
+            100.0,
+            100_000.0,
+            500_000.0,
+            750_000.0,
+            800_000.0,
+            1_000_000.0,
+        ] {
+            let drawing = Drawing::from_parts(
+                [],
+                [LinetypeDef::built_in_named("DASHED").unwrap()],
+                [(
+                    line(0.0, 0.0, span, 0.0),
+                    Properties {
+                        lineweight,
+                        linetype: Linetype::Named(cad_document::LinetypeId::from_raw(1)),
+                        ..Properties::default()
+                    },
+                )],
+            )
+            .unwrap();
+            let ops = parse(content_of(&plot_pdf(&drawing, &settings())));
+            assert_eq!(ops.dashes.len(), 1);
+            let pattern = &ops.dashes[0];
+            assert!(
+                pattern.is_empty() || pattern.iter().any(|d| *d > 0.0),
+                "{span}: {pattern:?}"
+            );
+            if span >= 800_000.0 {
+                assert!(pattern.is_empty());
+            } else if span < 1000.0 {
+                assert_eq!(pattern.len(), 2);
+                assert!(pattern.iter().all(|length| *length > 0.0));
+            }
+        }
+    }
+}

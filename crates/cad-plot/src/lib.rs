@@ -83,8 +83,10 @@ pub struct Page {
     /// Where the area's centre lands.
     pub center: Point2,
     /// What of the page is printed, in points: a layout's printable area
-    /// within its margins (#208); for the model's, the area itself.
+    /// within its margins (#208), or the model's margins for extents.
     pub printable: Option<Aabb>,
+    /// A window cuts at its boundary. Extents include the ink beyond it.
+    pub extents: bool,
 }
 
 impl Page {
@@ -92,7 +94,11 @@ impl Page {
     pub fn in_space(drawing: &Drawing, space: LayoutId, settings: &PlotSettings) -> Self {
         match drawing.layouts().get(space) {
             Some(layout) if space != LayoutId::MODEL => {
-                Self::of_layout(layout, drawing.extents_in(space))
+                let mut page = Self::of_layout(layout, drawing.extents_in(space));
+                if page.extents && layout.plot_settings().scale.is_none() {
+                    page.fit_strokes(drawing, space, settings);
+                }
+                page
             }
             _ => Self::new(drawing, settings),
         }
@@ -144,6 +150,7 @@ impl Page {
             scale,
             center,
             printable: Some(printable),
+            extents: matches!(plot.area, LayoutArea::Extents),
         }
     }
 
@@ -195,14 +202,51 @@ impl Page {
             PlotScale::Ratio(denominator) => mm_per_unit / denominator * POINTS_PER_MM,
             PlotScale::Fit => Self::fit(usable, size),
         };
-        Self {
+        let extents = matches!(settings.area, PlotArea::Extents);
+        let mut page = Self {
             width,
             height,
             landscape,
             area,
             scale,
             center: Point2::new(width / 2.0, height / 2.0),
-            printable: None,
+            printable: extents.then(|| {
+                Aabb::from_points(
+                    Point2::new(MARGIN_MM * POINTS_PER_MM, MARGIN_MM * POINTS_PER_MM),
+                    Point2::new(
+                        width - MARGIN_MM * POINTS_PER_MM,
+                        height - MARGIN_MM * POINTS_PER_MM,
+                    ),
+                )
+            }),
+            extents,
+        };
+        if extents && matches!(settings.scale, PlotScale::Fit) {
+            page.fit_strokes(drawing, LayoutId::MODEL, settings);
+        }
+        page
+    }
+
+    /// The geometry's bounds run through the centres of strokes. Reserve
+    /// half a pen on each side before fitting, never for a fixed scale.
+    fn fit_strokes(&mut self, drawing: &Drawing, space: LayoutId, settings: &PlotSettings) {
+        let Some(bounds) = self.printable else { return };
+        let mut widest = 0.0_f64;
+        for (id, entity) in drawing.shown_in(space) {
+            let properties = drawing.properties(id).unwrap_or_default();
+            if let Entity::BlockRef(reference) = entity {
+                for (_, part) in drawing.blocks().flatten(reference, properties) {
+                    widest = widest.max(pen_width(drawing, settings, part));
+                }
+            } else {
+                widest = widest.max(pen_width(drawing, settings, properties));
+            }
+        }
+        // Allow for rounding the PDF clip, width and path to 0.001 pt.
+        let pad = widest + 0.004;
+        let usable = bounds.max() - bounds.min() - Vec2::new(pad, pad);
+        if usable.x > 0.0 && usable.y > 0.0 {
+            self.scale = Self::fit(usable, self.area.max() - self.area.min());
         }
     }
 
@@ -220,6 +264,7 @@ impl Page {
     pub fn clip(&self) -> Aabb {
         let area = self.area_on_page();
         match self.printable {
+            Some(printable) if self.extents => printable,
             Some(printable) => Aabb::from_points(
                 Point2::new(
                     area.min().x.max(printable.min().x),
@@ -290,6 +335,18 @@ struct Look {
     dashes: Vec<f64>,
 }
 
+fn pen_width(drawing: &Drawing, settings: &PlotSettings, properties: Properties) -> f64 {
+    let layer = drawing.layers().get(properties.layer);
+    let weight = layer.map_or(Weight::Default, |layer| {
+        properties.lineweight.weight_on(layer)
+    });
+    let width_mm = match weight {
+        Weight::Hundredths(hundredths) if settings.lineweights => f64::from(hundredths) / 100.0,
+        _ => DEFAULT_WIDTH_MM,
+    };
+    width_mm * POINTS_PER_MM
+}
+
 fn look_of(
     drawing: &Drawing,
     placement: &Placement,
@@ -302,13 +359,6 @@ fn look_of(
         Paint::Rgb(rgb) if !settings.monochrome => rgb,
         _ => [0, 0, 0],
     };
-    let weight = layer.map_or(Weight::Default, |layer| {
-        properties.lineweight.weight_on(layer)
-    });
-    let width_mm = match weight {
-        Weight::Hundredths(hundredths) if settings.lineweights => f64::from(hundredths) / 100.0,
-        _ => DEFAULT_WIDTH_MM,
-    };
     let linetype = layer.map_or(LinetypeId::FIRST, |layer| properties.linetype.row_on(layer));
     let dashes = match drawing.linetypes().get(linetype) {
         Some(def) if !def.is_continuous() => def
@@ -320,7 +370,7 @@ fn look_of(
     };
     Look {
         rgb,
-        width: width_mm * POINTS_PER_MM,
+        width: pen_width(drawing, settings, properties),
         dashes,
     }
 }

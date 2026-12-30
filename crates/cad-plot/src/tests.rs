@@ -222,11 +222,11 @@ fn the_page_is_landscape_for_a_wide_area_and_fits_it_within_the_margins() {
     assert!(page.landscape);
     assert!((page.width - 297.0 * POINTS_PER_MM).abs() < 1e-9);
     assert!((page.height - 210.0 * POINTS_PER_MM).abs() < 1e-9);
-    // 400 units across 277 printable millimetres: the width decides.
-    assert!((page.scale - 277.0 * POINTS_PER_MM / 400.0).abs() < 1e-9);
+    // The full stroke, including both round caps, fits the 277 mm width.
+    assert!((page.scale * 400.0 - (277.0 - DEFAULT_WIDTH_MM) * POINTS_PER_MM).abs() < 0.01);
     let on_page = page.area_on_page();
-    assert!((on_page.min().x - MARGIN_MM * POINTS_PER_MM).abs() < 1e-6);
-    assert!((on_page.max().x - (297.0 - MARGIN_MM) * POINTS_PER_MM).abs() < 1e-6);
+    assert!(on_page.min().x >= (MARGIN_MM + DEFAULT_WIDTH_MM / 2.0) * POINTS_PER_MM);
+    assert!(on_page.max().x <= (297.0 - MARGIN_MM - DEFAULT_WIDTH_MM / 2.0) * POINTS_PER_MM);
     assert!((on_page.center().y - page.height / 2.0).abs() < 1e-6);
 
     let tall = Drawing::from_entities([line(0.0, 0.0, 10.0, 50.0)]);
@@ -443,6 +443,52 @@ fn a_dashed_linetype_becomes_a_dash_array_scaled_to_the_page_and_runs_on_through
         vec![Vec::<f64>::new()],
         "the tag is plotted dashed"
     );
+}
+
+#[test]
+fn fitting_extents_leaves_room_for_the_entire_stroke() {
+    let rectangle = Drawing::from_parts(
+        [],
+        [],
+        [(
+            Entity::Polyline(PolylineEntity::new(
+                vec![p(0.0, 0.0), p(100.0, 0.0), p(100.0, 50.0), p(0.0, 50.0)],
+                true,
+            )),
+            Properties {
+                lineweight: Lineweight::Hundredths(200),
+                ..Properties::default()
+            },
+        )],
+    )
+    .unwrap();
+    for drawing in [
+        weighted(Lineweight::Default),
+        Drawing::from_entities([line(0.0, 0.0, 0.0, 100.0)]),
+        rectangle,
+    ] {
+        let pdf = plot_pdf(&drawing, &settings());
+        let stream = content_of(&pdf);
+        let clip = clip_of(
+            stream
+                .lines()
+                .find(|line| line.ends_with(" re W n"))
+                .unwrap(),
+        );
+        let ops = parse(stream);
+        let radius = ops.widths[0] / 2.0;
+        assert!(radius > 0.0);
+        let bounds = Page::new(&drawing, &settings()).area_on_page();
+        let delta = Vec2::new(radius, radius);
+        assert!(
+            clip.contains_point(bounds.min() - delta),
+            "{clip:?}, {bounds:?}"
+        );
+        assert!(
+            clip.contains_point(bounds.max() + delta),
+            "{clip:?}, {bounds:?}"
+        );
+    }
 }
 
 #[test]
@@ -867,6 +913,14 @@ fn a_layouts_plot_settings_shape_the_page() {
         turns: 0,
     });
     assert_eq!(page.area, window, "the line is all there is");
+    let (_, _, page) = set(LayoutPlot {
+        area: LayoutArea::Extents,
+        scale: None,
+        turns: 0,
+    });
+    let ink = Vec2::new(1.0, 1.0) * (DEFAULT_WIDTH_MM * POINTS_PER_MM / 2.0);
+    assert!(page.clip().contains_point(page.area_on_page().min() - ink));
+    assert!(page.clip().contains_point(page.area_on_page().max() + ink));
     // A quarter turn holds the paper the other way: the sheet as it is
     // seen is upright, and so is the page. Nothing on it is turned (#628).
     let (drawing, sheet, page) = set(LayoutPlot {

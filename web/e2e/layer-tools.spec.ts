@@ -42,6 +42,22 @@ test("LAYISO isolates a layer by picking, LAYUNISO brings the others back, and a
   await expect(logLines(page).last()).toHaveText("3 selected.");
   await page.keyboard.press("Escape");
 
+  // Excluding a layer from plots still leaves its objects selectable.
+  await panel(page).getByRole("button", { name: "Exclude from plots doors" }).click();
+  await expect(panel(page).getByRole("button", { name: "Include in plots doors" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await enter(page, "SELECT", "ALL", "");
+  await expect(logLines(page).last()).toHaveText("3 selected.");
+  await page.keyboard.press("Escape");
+  const noPlot = await downloadFrom(page, () => enter(page, "DXFOUT"));
+  expect(group(tableRow(noPlot.text, "LAYER", "doors"), 290)).toBe("0");
+  await panel(page).getByRole("button", { name: "Include in plots doors" }).click();
+  await expect(
+    panel(page).getByRole("button", { name: "Exclude from plots doors" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
   // Frozen from the panel: not shown, and written frozen.
   await panel(page).getByRole("button", { name: "Freeze doors" }).click();
   await expect(logLines(page).filter({ hasText: "1 layer frozen." })).toHaveCount(1);

@@ -381,12 +381,24 @@ fn content(
     (out, painter.pictures)
 }
 
+// This filter belongs to the plot, never to the screen or selection.
+// A viewport on a non-plot layer still shows its contents.
+fn plots(drawing: &Drawing, properties: Properties) -> bool {
+    drawing
+        .layers()
+        .get(properties.layer)
+        .is_none_or(|layer| layer.plot)
+}
+
 /// The entities in the order they are painted, first beneath: the
 /// drawing order, as the screen draws it (#226).
 fn painted(drawing: &Drawing, ids: impl Iterator<Item = EntityId>) -> Vec<EntityId> {
     let mut ids: Vec<_> = ids
         .filter_map(|id| {
             let record = drawing.record(id)?;
+            if !plots(drawing, record.properties) {
+                return None;
+            }
             Some(draw_order::paint_key(
                 id,
                 record.order,
@@ -443,7 +455,11 @@ impl Painter<'_> {
                 };
                 let properties = drawing.properties(*id).unwrap_or_default();
                 let parts: Vec<(Entity, Properties)> = match entity {
-                    Entity::BlockRef(reference) => drawing.blocks().flatten(reference, properties),
+                    Entity::BlockRef(reference) => {
+                        drawing
+                            .blocks()
+                            .flatten_where(reference, properties, |part| plots(drawing, part))
+                    }
                     other => vec![(other.clone(), properties)],
                 };
                 for (part, mut properties) in parts {

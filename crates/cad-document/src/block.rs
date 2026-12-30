@@ -322,8 +322,19 @@ impl BlockTable {
         reference: &BlockReferenceEntity,
         properties: Properties,
     ) -> Vec<(Entity, Properties)> {
+        self.flatten_where(reference, properties, |_| true)
+    }
+
+    /// Filter on resolved properties before descending into a nested
+    /// reference. If that reference is excluded, none of its children plot.
+    pub fn flatten_where(
+        &self,
+        reference: &BlockReferenceEntity,
+        properties: Properties,
+        include: impl Fn(Properties) -> bool,
+    ) -> Vec<(Entity, Properties)> {
         let mut out = Vec::new();
-        self.flatten_into(reference, properties, 0, &mut out);
+        self.flatten_into(reference, properties, 0, &mut out, &include);
         out
     }
 
@@ -333,6 +344,7 @@ impl BlockTable {
         outer: Properties,
         depth: usize,
         out: &mut Vec<(Entity, Properties)>,
+        include: &impl Fn(Properties) -> bool,
     ) {
         if depth > MAX_DEPTH {
             return;
@@ -341,10 +353,15 @@ impl BlockTable {
             return;
         };
         for record in definition.entities.iter() {
-            let placed = reference.place(&record.entity, definition.base);
             let properties = BlockReferenceEntity::resolve(outer, record.properties);
+            if !include(properties) {
+                continue;
+            }
+            let placed = reference.place(&record.entity, definition.base);
             match placed {
-                Entity::BlockRef(inner) => self.flatten_into(&inner, properties, depth + 1, out),
+                Entity::BlockRef(inner) => {
+                    self.flatten_into(&inner, properties, depth + 1, out, include)
+                }
                 // An attribute definition shows this reference's value for
                 // its tag, or its default, as a text placed with the rest.
                 Entity::AttributeDefinition(definition) => {

@@ -31,8 +31,25 @@ const FREEZE: Keyword = Keyword::new("Freeze");
 const THAW: Keyword = Keyword::new("Thaw");
 const RENAME: Keyword = Keyword::new("Rename");
 const DELETE: Keyword = Keyword::new("Delete");
-const OPTIONS: [Keyword; 14] = [
-    LIST, NEW, SET, COLOR, LWEIGHT, LTYPE, ON, OFF, FREEZE, THAW, LOCK, UNLOCK, RENAME, DELETE,
+const PLOT: Keyword = Keyword::new("Plot");
+const EXCLUDE_PLOT: Keyword = Keyword::new("ExcludePlot");
+const OPTIONS: [Keyword; 16] = [
+    LIST,
+    NEW,
+    SET,
+    COLOR,
+    LWEIGHT,
+    LTYPE,
+    ON,
+    OFF,
+    FREEZE,
+    THAW,
+    LOCK,
+    UNLOCK,
+    PLOT,
+    EXCLUDE_PLOT,
+    RENAME,
+    DELETE,
 ];
 
 /// A switch that some options throw on every layer named.
@@ -44,6 +61,8 @@ enum Switch {
     Thaw,
     Lock,
     Unlock,
+    Plot,
+    ExcludePlot,
 }
 
 impl Switch {
@@ -55,6 +74,8 @@ impl Switch {
             Self::Thaw => layer.frozen = false,
             Self::Lock => layer.locked = true,
             Self::Unlock => layer.locked = false,
+            Self::Plot => layer.plot = true,
+            Self::ExcludePlot => layer.plot = false,
         }
     }
 
@@ -67,6 +88,8 @@ impl Switch {
             Self::Thaw => "thaw",
             Self::Lock => "lock",
             Self::Unlock => "unlock",
+            Self::Plot => "include in plots",
+            Self::ExcludePlot => "exclude from plots",
         }
     }
 
@@ -79,6 +102,8 @@ impl Switch {
             Self::Thaw => "thawed",
             Self::Lock => "locked",
             Self::Unlock => "unlocked",
+            Self::Plot => "included in plots",
+            Self::ExcludePlot => "excluded from plots",
         }
     }
 }
@@ -215,6 +240,9 @@ impl LayerCommand {
                 }
                 if layer.frozen {
                     line.push_str(", frozen");
+                }
+                if !layer.plot {
+                    line.push_str(", not plotted");
                 }
                 if layer.locked {
                     line.push_str(", locked");
@@ -444,6 +472,8 @@ impl Command for LayerCommand {
                     THAW => State::Switch(Switch::Thaw),
                     LOCK => State::Switch(Switch::Lock),
                     UNLOCK => State::Switch(Switch::Unlock),
+                    PLOT => State::Switch(Switch::Plot),
+                    EXCLUDE_PLOT => State::Switch(Switch::ExcludePlot),
                     RENAME => State::RenameFrom,
                     DELETE => State::Delete,
                     _ => {

@@ -114,6 +114,9 @@ pub fn layer(
     groups.text(2, &name);
     groups.int(70, i64::from(frozen) | (i64::from(locked) << 2));
     color_groups(&mut groups, color, off);
+    if values & 16 == 0 {
+        groups.int(290, 0);
+    }
     groups.int(370, lineweight_code(lineweight));
     groups.handle(5, handle);
     Ok(Row {

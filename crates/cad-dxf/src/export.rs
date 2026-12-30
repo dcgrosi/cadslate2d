@@ -1305,6 +1305,9 @@ impl Writer {
             Lineweight::Hundredths(_) => layer.lineweight,
             Lineweight::ByLayer | Lineweight::ByBlock | Lineweight::Default => Lineweight::Default,
         };
+        if !layer.plot {
+            self.int(290, 0);
+        }
         self.int(370, lineweight_to_dxf(lineweight));
         self.handle(390, plot_style);
     }

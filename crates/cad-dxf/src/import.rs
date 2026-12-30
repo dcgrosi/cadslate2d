@@ -1818,6 +1818,7 @@ impl<'a> Reader<'a> {
         if true_colour_dropped {
             self.report.count_unsupported(LAYER_TRUE_COLOUR);
         }
+        layer.plot = body.plot_layer.unwrap_or(true);
         layer.frozen = body.flags & LAYER_FROZEN != 0;
         layer.locked = body.flags & LAYER_LOCKED != 0;
         if let Some(Lineweight::Hundredths(hundredths)) =
@@ -3718,6 +3719,8 @@ struct RecordBody {
     true_color: Option<i64>,
     /// Group 6: the linetype, by name.
     linetype: Option<String>,
+    /// LAYER group 290, absent by default.
+    plot_layer: Option<bool>,
     /// Group 370, as written.
     lineweight: Option<i64>,
     /// Groups 49 of a linetype: dash, gap, dot lengths.
@@ -3915,6 +3918,7 @@ impl RecordBody {
                 Ok(code) if color_from_dxf(code).is_some() => self.color = Some(code),
                 _ => self.has_dropped_properties = true,
             },
+            290 => self.plot_layer = group.value.parse::<i64>().ok().map(|value| value != 0),
             370 => match group.value.parse::<i64>() {
                 Ok(code) if lineweight_from_dxf(code).is_some() => self.lineweight = Some(code),
                 _ => self.has_dropped_properties = true,
@@ -5887,6 +5891,40 @@ mod tests {
         assert_eq!(
             import.report.summary(),
             vec!["Imported 1 line.", "With 1 layer and 2 linetypes."]
+        );
+    }
+
+    #[test]
+    fn a_non_plotting_layer_stays_visible_and_keeps_its_plot_flag() {
+        let tables = [
+            (0, "TABLE"),
+            (2, "LAYER"),
+            (70, "2"),
+            (0, "LAYER"),
+            (2, "Guides"),
+            (70, "0"),
+            (62, "7"),
+            (290, "0"),
+            (0, "LAYER"),
+            (2, "Ink"),
+            (70, "0"),
+            (62, "7"),
+            (0, "ENDTAB"),
+        ];
+        let read = import(with_tables(&tables, &[]).as_bytes()).unwrap();
+        let first = export(&read.drawing);
+        let back = import(first.as_bytes()).unwrap();
+        assert_eq!(export(&back.drawing), first);
+        let layers = back.drawing.layers();
+        let guides = layers.get(layers.find("Guides").unwrap()).unwrap();
+        assert!(guides.is_shown() && !guides.plot);
+        assert!(layers.get(layers.find("Ink").unwrap()).unwrap().plot);
+        assert!(
+            first
+                .lines()
+                .collect::<Vec<_>>()
+                .windows(2)
+                .any(|pair| pair[0].trim() == "290" && pair[1].trim() == "0")
         );
     }
 

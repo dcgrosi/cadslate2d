@@ -33,6 +33,8 @@ pub struct Layer {
     pub frozen: bool,
     /// Whether the layer's objects are protected from change.
     pub locked: bool,
+    /// DXF 290: independent of visibility, picking, and editability.
+    pub plot: bool,
 }
 
 impl Layer {
@@ -52,6 +54,7 @@ impl Layer {
             on: true,
             frozen: false,
             locked: false,
+            plot: true,
         }
     }
 

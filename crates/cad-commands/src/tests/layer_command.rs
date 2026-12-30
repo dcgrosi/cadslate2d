@@ -8,7 +8,7 @@ use cad_document::{Color, Layer, LayerId, Properties};
 
 use crate::testing::Harness;
 
-const OPTIONS: &str = "Press Enter to finish or [?/New/Set/Color/LWeight/LType/ON/OFF/Freeze/Thaw/Lock/Unlock/Rename/Delete]:";
+const OPTIONS: &str = "Press Enter to finish or [?/New/Set/Color/LWeight/LType/ON/OFF/Freeze/Thaw/Lock/Unlock/Plot/ExcludePlot/Rename/Delete]:";
 
 fn last(h: &Harness) -> String {
     h.log().last().cloned().unwrap_or_default()
@@ -490,6 +490,7 @@ fn the_ui_state_lists_the_layers_as_the_panel_shows_them() {
         rgb,
         on: true,
         frozen: false,
+        plot: true,
         locked: false,
         current: false,
         linetype: "Continuous".to_owned(),
@@ -514,4 +515,16 @@ fn the_ui_state_lists_the_layers_as_the_panel_shows_them() {
     );
     h.undo();
     assert!(h.session.ui_state().layers.iter().all(|row| row.on));
+}
+
+#[test]
+fn excluding_a_layer_from_plots_is_independent_of_visibility_and_undoable() {
+    let mut h = with_layers();
+    h.enter_all(&["LA", "ExcludePlot", "walls,doors", ""]);
+    assert!(!layer(&h, "walls").plot && layer(&h, "walls").is_shown());
+    assert!(!layer(&h, "doors").plot);
+    h.enter_all(&["LA", "Plot", "walls", ""]);
+    assert!(layer(&h, "walls").plot && !layer(&h, "doors").plot);
+    h.enter("U");
+    assert!(!layer(&h, "walls").plot);
 }

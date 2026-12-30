@@ -120,6 +120,7 @@ pub struct LayerRow {
     pub on: bool,
     /// Frozen (#213): hidden like a layer that is off, switched apart.
     pub frozen: bool,
+    pub plot: bool,
     pub locked: bool,
     /// New objects go on this layer.
     pub current: bool,

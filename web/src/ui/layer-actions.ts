@@ -25,6 +25,13 @@ export const toggleFrozen = (layer: LayerRow): CommandScript => [
   "",
 ];
 
+export const togglePlot = (layer: LayerRow): CommandScript => [
+  "LAYER",
+  layer.plot ? "ExcludePlot" : "Plot",
+  layer.name,
+  "",
+];
+
 export const toggleLocked = (layer: LayerRow): CommandScript => [
   "LAYER",
   layer.locked ? "Unlock" : "Lock",

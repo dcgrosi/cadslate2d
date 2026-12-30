@@ -964,3 +964,22 @@ fn a_table_of_more_than_255_rows_is_listed_whole_in_every_version() {
         }
     }
 }
+
+#[test]
+fn layer_plot_flags_round_trip_in_every_version() {
+    let mut drawing = Drawing::new();
+    let mut tx = drawing.transaction();
+    let mut guides = cad_document::Layer::named("Guides");
+    guides.plot = false;
+    tx.add_layer(guides).unwrap();
+    tx.commit();
+    for version in VERSIONS {
+        let bytes = cad_dwg::export(&drawing, version).unwrap();
+        let back = cad_dwg::import(&bytes).unwrap().drawing;
+        let layers = back.layers();
+        let guides = layers.get(layers.find("Guides").unwrap()).unwrap();
+        assert!(guides.is_shown() && !guides.plot);
+        assert!(layers.get(layers.find("0").unwrap()).unwrap().plot);
+        assert_eq!(cad_dwg::export(&back, version).unwrap(), bytes);
+    }
+}

@@ -760,6 +760,7 @@ impl Session {
                     rgb,
                     on: layer.on,
                     frozen: layer.frozen,
+                    plot: layer.plot,
                     locked: layer.locked,
                     current: id == current,
                     linetype: layer.linetype.describe(self.drawing.linetypes()),

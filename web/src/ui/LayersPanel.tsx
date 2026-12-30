@@ -20,6 +20,7 @@ import {
   swatchColor,
   toggleFrozen,
   toggleLocked,
+  togglePlot,
   toggleOn,
   type CommandScript,
 } from "./layer-actions";
@@ -174,6 +175,19 @@ function Row({
           layer.locked ? LOCK : UNLOCK,
         )}
       </td>
+      <td>
+        {button(
+          layer.plot ? "Exclude from plots" : "Include in plots",
+          layer.plot,
+          togglePlot(layer),
+          icon(
+            <>
+              <path d="M4 6V2h8v4M4 11H2V6h12v5h-2M4 9h8v5H4z" />
+              {!layer.plot && <path d="M1 1l14 14" />}
+            </>,
+          ),
+        )}
+      </td>
       <td className="layers__name">
         {renaming ? (
           <NameField
@@ -309,6 +323,9 @@ export function LayersPanel({ app }: { app: CadApp }) {
               </th>
               <th scope="col" title="Locked">
                 Lock
+              </th>
+              <th scope="col" title="Include in plots">
+                Plot
               </th>
               <th scope="col">Name</th>
               <th scope="col">Color</th>

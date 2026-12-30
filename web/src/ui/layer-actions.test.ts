@@ -16,6 +16,7 @@ import {
   swatchColor,
   toggleFrozen,
   toggleLocked,
+  togglePlot,
   toggleOn,
 } from "./layer-actions";
 
@@ -25,6 +26,7 @@ const walls: LayerRow = {
   rgb: [255, 0, 0],
   on: true,
   frozen: false,
+  plot: true,
   locked: false,
   current: false,
   linetype: "Continuous",
@@ -54,6 +56,8 @@ describe("the Layers panel's actions are LAYER options with their answers", () =
     expect(toggleOn(walls)).toEqual(["LAYER", "OFF", "walls", ""]);
     expect(toggleOn({ ...walls, on: false })).toEqual(["LAYER", "ON", "walls", ""]);
     expect(toggleFrozen(walls)).toEqual(["LAYER", "Freeze", "walls", ""]);
+    expect(togglePlot(walls)).toEqual(["LAYER", "ExcludePlot", "walls", ""]);
+    expect(togglePlot({ ...walls, plot: false })).toEqual(["LAYER", "Plot", "walls", ""]);
     expect(toggleFrozen({ ...walls, frozen: true })).toEqual(["LAYER", "Thaw", "walls", ""]);
     expect(toggleLocked(walls)).toEqual(["LAYER", "Lock", "walls", ""]);
     expect(toggleLocked({ ...walls, locked: true })).toEqual(["LAYER", "Unlock", "walls", ""]);

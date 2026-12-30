@@ -367,6 +367,81 @@ fn colours_are_the_palettes_and_the_foreground_is_black_or_everything_is() {
 }
 
 #[test]
+fn guides_remain_visible_but_do_not_plot() {
+    let mut guides = Layer::named("Guides");
+    guides.plot = false;
+    let drawing = Drawing::from_parts(
+        [guides],
+        [],
+        [
+            (line(0.0, 0.0, 20.0, 0.0), Properties::default()),
+            (
+                line(0.0, 5.0, 20.0, 5.0),
+                Properties {
+                    layer: cad_document::LayerId::from_raw(1),
+                    ..Properties::default()
+                },
+            ),
+        ],
+    )
+    .unwrap();
+    assert_eq!(drawing.shown().count(), 2);
+    let ops = parse(content_of(&plot_pdf(&drawing, &settings())));
+    assert_eq!(ops.points.len(), 2);
+}
+
+#[test]
+fn a_non_plotting_nested_reference_omits_even_children_on_printable_layers() {
+    let mut drawing = Drawing::new();
+    let mut tx = drawing.transaction();
+    let mut guides = Layer::named("Guides");
+    guides.plot = false;
+    let layer = tx.add_layer(guides).unwrap();
+    let ink = tx.add_layer(Layer::named("Ink")).unwrap();
+    let inner = tx
+        .define_block(Block::new(
+            "Inner",
+            Point2::ORIGIN,
+            vec![EntityRecord::new(
+                line(0.0, 0.0, 10.0, 0.0),
+                Properties {
+                    layer: ink,
+                    ..Properties::default()
+                },
+            )],
+        ))
+        .unwrap();
+    let outer = tx
+        .define_block(Block::new(
+            "Outer",
+            Point2::ORIGIN,
+            vec![
+                EntityRecord::new(
+                    BlockReferenceEntity::new(inner, Point2::ORIGIN, 1.0, 0.0),
+                    Properties {
+                        layer,
+                        ..Properties::default()
+                    },
+                ),
+                EntityRecord::new(
+                    line(0.0, 1.0, 10.0, 1.0),
+                    Properties {
+                        layer,
+                        ..Properties::default()
+                    },
+                ),
+                EntityRecord::new(line(0.0, 2.0, 10.0, 2.0), Properties::default()),
+            ],
+        ))
+        .unwrap();
+    tx.insert(BlockReferenceEntity::new(outer, Point2::ORIGIN, 1.0, 0.0))
+        .unwrap();
+    tx.commit();
+    let ops = parse(content_of(&plot_pdf(&drawing, &settings())));
+    assert_eq!(ops.points.len(), 2);
+}
+
+#[test]
 fn a_dashed_linetype_becomes_a_dash_array_scaled_to_the_page_and_runs_on_through_a_polyline() {
     let dashed = LinetypeDef::built_in_named("DASHED").unwrap();
     let pattern = dashed.pattern.clone();
